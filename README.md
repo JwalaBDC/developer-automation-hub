@@ -60,3 +60,7 @@ npm run report:local
 - Do not give automation production deployment permissions by default.
 - Review dependency audit findings before applying upgrades.
 # automation-repo
+
+## Automation Test
+
+Testing Gemini AI PR Review integration.
