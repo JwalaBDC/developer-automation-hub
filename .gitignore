@@ -1,0 +1,7 @@
+node_modules/
+reports/*.md
+reports/*.json
+!.gitkeep
+.env
+.env.*
+!.env.example

@@ -1,0 +1,47 @@
+{
+  "audit": {
+    "maxCriticalVulnerabilities": 0,
+    "includeDirectories": [
+      "src",
+      "app",
+      "pages",
+      "components",
+      "scripts"
+    ],
+    "excludeDirectories": [
+      "node_modules",
+      ".next",
+      "dist",
+      "build",
+      "coverage",
+      ".git"
+    ]
+  },
+  "performance": {
+    "urls": [
+      "https://example.com"
+    ],
+    "scheduleTimezone": "UTC",
+    "assertions": {
+      "categories:performance": [
+        "warn",
+        {
+          "minScore": 0.8
+        }
+      ],
+      "categories:accessibility": [
+        "warn",
+        {
+          "minScore": 0.85
+        }
+      ]
+    }
+  },
+  "jira": {
+    "projectKeys": [
+      "WEB"
+    ],
+    "lookbackDays": 7,
+    "maxResults": 100
+  }
+}

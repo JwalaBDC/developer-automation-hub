@@ -1,0 +1,17 @@
+{
+  "name": "developer-automation-hub",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "audit": "node scripts/audit/codebase-audit.mjs",
+    "report:local": "node scripts/reports/local-git-report.mjs",
+    "report:jira": "node scripts/reports/jira-report.mjs"
+  },
+  "dependencies": {
+    "@lhci/cli": "^0.14.0"
+  }
+}

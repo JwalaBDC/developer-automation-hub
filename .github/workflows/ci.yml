@@ -1,0 +1,43 @@
+name: CI and Codebase Audit
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  schedule:
+    - cron: "15 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run toolkit audit
+        run: node scripts/audit/codebase-audit.mjs
+
+      - name: Install project dependencies and validate
+        if: hashFiles('package-lock.json') != ''
+        run: |
+          npm ci
+          node -e "const p=require('./package.json'); console.log(p.scripts || {})"
+          npm run lint --if-present
+          npm run typecheck --if-present
+          npm test --if-present
+          npm run build --if-present
