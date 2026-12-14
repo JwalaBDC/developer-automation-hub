@@ -61,8 +61,3 @@ npm run report:local
 - Review dependency audit findings before applying upgrades.
 # automation-repo
 
-## Automation Test
-
-Testing Gemini AI PR Review integration.
-Testing 2nd time
-
