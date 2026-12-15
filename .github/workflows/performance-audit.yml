@@ -1,3 +1,4 @@
+
 name: Performance Audit
 
 on:
@@ -10,35 +11,61 @@ permissions:
 
 jobs:
   lighthouse:
+    name: VIP Bags Lighthouse Audit
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: npm
+          node-version: 24
+          package-manager-cache: false
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Chrome
-        run: npx playwright install --with-deps chromium
-
-      - name: Run Lighthouse CI
-        env:
-          LHCI_BUILD_CONTEXT__CURRENT_HASH: ${{ github.sha }}
+      - name: Prepare report directory and URLs
         run: |
-          npx lhci autorun --collect.url="$(node -e "const c=require('./config/automation.config.json'); console.log(c.performance.urls.join(' --collect.url='))")" --upload.target=temporary-public-storage
+          mkdir -p reports/lighthouse
 
-      - name: Upload Lighthouse output
+          node -e "
+            const fs = require('fs');
+            const config = require('./config/automation.config.json');
+            const urls = config.performance?.urls;
+
+            if (!Array.isArray(urls) || urls.length === 0) {
+              throw new Error('No performance URLs configured.');
+            }
+
+            for (const url of urls) {
+              if (!url.startsWith('https://')) {
+                throw new Error('Invalid URL: ' + url);
+              }
+            }
+
+            fs.writeFileSync(
+              'reports/lighthouse/urls.txt',
+              urls.join('\n') + '\n'
+            );
+          "
+
+      - name: Run Lighthouse
+        run: |
+          npx --yes lighthouse@latest \
+            --url-file=./reports/lighthouse/urls.txt \
+            --output=html \
+            --output=json \
+            --output-path=./reports/lighthouse/ \
+            --chrome-flags="--headless --no-sandbox"
+
+      - name: Upload Lighthouse reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: lighthouse-report
-          path: .lighthouseci
-          if-no-files-found: ignore
-          retention-days: 7
+          name: vipbags-lighthouse-report
+          path: reports/lighthouse/
+          if-no-files-found: error
+          retention-days: 14
