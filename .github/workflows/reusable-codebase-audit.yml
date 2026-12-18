@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   audit:
-    name: Codebase Audit
+    name: Codebase and Dependency Audit
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -47,11 +47,12 @@ jobs:
         with:
           node-version: ${{ inputs.node_version }}
 
-      # 4. Run central audit script
+      # 4. Run central Codebase Audit
       - name: Run Codebase Audit
+        id: codebase_audit
         run: node .automation-hub/scripts/audit/codebase-audit.mjs
 
-      # 5. Upload report even if the audit finds errors
+      # 5. Upload Codebase Audit Report
       - name: Upload Codebase Audit Report
         if: always()
         uses: actions/upload-artifact@v4
@@ -61,7 +62,22 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      # 6. Optional project validation
+      # 6. Run Dependency Vulnerability Audit
+      - name: Run Dependency Audit
+        if: always()
+        run: node .automation-hub/scripts/audit/dependency-audit.mjs
+
+      # 7. Upload Dependency Audit Report
+      - name: Upload Dependency Audit Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-report
+          path: reports/dependency-audit.md
+          if-no-files-found: warn
+          retention-days: 30
+
+      # 8. Optional project validation
       - name: Install project dependencies and validate
         if: success() && inputs.run_project_checks && hashFiles('package-lock.json') != ''
         run: |
