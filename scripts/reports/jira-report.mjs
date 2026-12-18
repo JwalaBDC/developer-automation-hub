@@ -38,9 +38,12 @@ for (const key of projectKeys) {
   }
 }
 
+// const jql = `project in (${projectKeys
+//   .map((key) => `"${key}"`)
+//   .join(", ")}) AND updated >= -${lookbackDays}d ORDER BY updated DESC`;
 const jql = `project in (${projectKeys
   .map((key) => `"${key}"`)
-  .join(", ")}) AND updated >= -${lookbackDays}d ORDER BY updated DESC`;
+  .join(", ")}) ORDER BY updated DESC`;
 
 async function jira(pathname, params) {
   const url = new URL(`${base}${pathname}`);
