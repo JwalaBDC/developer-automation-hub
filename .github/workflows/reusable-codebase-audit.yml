@@ -1,0 +1,57 @@
+
+name: Reusable Codebase Audit
+
+on:
+  workflow_call:
+    inputs:
+      node_version:
+        description: Node.js version
+        required: false
+        type: string
+        default: "22"
+
+      run_project_checks:
+        description: Run project validation
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Codebase Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout calling project
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout Developer Automation Hub
+        uses: actions/checkout@v4
+        with:
+          repository: JwalaBDC/developer-automation-hub
+          ref: main
+          path: .automation-hub
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+
+      - name: Run Codebase Audit
+        run: node .automation-hub/scripts/audit/codebase-audit.mjs
+
+      - name: Install project dependencies and validate
+        if: inputs.run_project_checks && hashFiles('package-lock.json') != ''
+        run: |
+          npm ci
+          npm run lint --if-present
+          npm run typecheck --if-present
+          npm test --if-present
+          npm run build --if-present
