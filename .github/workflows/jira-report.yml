@@ -1,8 +1,9 @@
+
 name: Jira Reports
 
 on:
   schedule:
-    - cron: "0 12 * * 1-5"
+    - cron: "0 12 * * 1-5" # Monday-Friday, 5:30 PM IST
   workflow_dispatch:
 
 permissions:
@@ -10,14 +11,18 @@ permissions:
 
 jobs:
   report:
+    name: Generate Daily Jira Report
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22
 
@@ -30,9 +35,10 @@ jobs:
           JIRA_LOOKBACK_DAYS: "1"
         run: node scripts/reports/jira-report.mjs
 
-      - name: Upload report
+      - name: Upload Jira report
         uses: actions/upload-artifact@v4
         with:
           name: jira-daily-report
           path: reports/*.md
+          if-no-files-found: error
           retention-days: 30
