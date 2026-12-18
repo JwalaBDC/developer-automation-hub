@@ -300,7 +300,7 @@ async function main() {
     "",
     "## 3. Developer Workload",
     "",
-    "Active/open issues assigned to each developer or team.",
+    "Active/open issues assigned to Frontend Dev Team only.",
     "",
     createTable(["Developer / Team", "Open Issues"], developerRows),
     "",
