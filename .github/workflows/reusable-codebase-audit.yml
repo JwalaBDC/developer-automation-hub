@@ -11,15 +11,10 @@ on:
         default: "22"
 
       run_project_checks:
-        description: Run lint, typecheck, tests and build when available
+        description: Run project validation
         required: false
         type: boolean
         default: true
-
-    secrets:
-      HUB_READ_TOKEN:
-        description: Required only when the central hub repository is private
-        required: false
 
 permissions:
   contents: read
@@ -31,40 +26,31 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      # 1. Checkout the project that called this workflow
-      - name: Checkout project repository
+      - name: Checkout calling project
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      # 2. Checkout the central automation hub separately
       - name: Checkout Developer Automation Hub
         uses: actions/checkout@v4
         with:
           repository: JwalaBDC/developer-automation-hub
           ref: main
           path: .automation-hub
-          token: ${{ secrets.HUB_READ_TOKEN || github.token }}
           persist-credentials: false
 
-      # 3. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node_version }}
 
-      # 4. Run central audit script against the calling project
       - name: Run Codebase Audit
         run: node .automation-hub/scripts/audit/codebase-audit.mjs
 
-      # 5. Install dependencies and validate project (when enabled)
       - name: Install project dependencies and validate
         if: inputs.run_project_checks && hashFiles('package-lock.json') != ''
         run: |
           npm ci
-
-          node -e "const p=require('./package.json'); console.log(p.scripts || {})"
-
           npm run lint --if-present
           npm run typecheck --if-present
           npm test --if-present
