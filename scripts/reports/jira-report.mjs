@@ -1,5 +1,7 @@
-
-import { writeFile, mkdir } from "node:fs/promises";
+import {
+  writeFile,
+  mkdir
+} from "node:fs/promises";
 
 const required = [
   "JIRA_BASE_URL",
@@ -104,9 +106,10 @@ async function fetchAllIssues() {
     const params = {
       jql,
       maxResults: 100,
-      fields:
-        "summary,status,assignee,updated,issuetype,priority,duedate",
-      ...(nextPageToken ? { nextPageToken } : {}),
+      fields: "summary,status,assignee,updated,issuetype,priority,duedate",
+      ...(nextPageToken ? {
+        nextPageToken
+      } : {}),
     };
 
     const data = await jira("/rest/api/3/search/jql", params);
@@ -170,9 +173,9 @@ function createTable(headers, rows) {
   return [
     `| ${headers.join(" | ")} |`,
     `| ${headers.map(() => "---").join(" | ")} |`,
-    ...(rows.length
-      ? rows.map((row) => `| ${row.join(" | ")} |`)
-      : [`| ${headers.map(() => "—").join(" | ")} |`]),
+    ...(rows.length ?
+      rows.map((row) => `| ${row.join(" | ")} |`) :
+      [`| ${headers.map(() => "—").join(" | ")} |`]),
   ].join("\n");
 }
 
@@ -213,22 +216,25 @@ async function main() {
       count,
     ]);
 
-  // Developer workload: active issues only
-  const developerWorkload = {};
 
-  for (const issue of openIssues) {
-    const assignee = getAssignee(issue);
+  // Developer workload: Frontend Dev Team only
+  const FRONTEND_TEAM = "Frontend Dev Team";
 
-    developerWorkload[assignee] =
-      (developerWorkload[assignee] || 0) + 1;
-  }
+  const frontendOpenIssues = openIssues.filter(
+    (issue) => getAssignee(issue).trim().toLowerCase() ===
+    FRONTEND_TEAM.toLowerCase()
+  );
 
-  const developerRows = Object.entries(developerWorkload)
-    .sort((a, b) => b[1] - a[1])
-    .map(([developer, count]) => [
-      escapeMarkdown(developer),
-      count,
-    ]);
+  const developerWorkload = {
+    [FRONTEND_TEAM]: frontendOpenIssues.length,
+  };
+
+  const developerRows = frontendOpenIssues.length ?
+    [
+      [escapeMarkdown(FRONTEND_TEAM), frontendOpenIssues.length]
+    ] :
+    [];
+
 
   // Overdue tickets
   const overdueRows = overdueIssues.map((issue) => {
@@ -330,7 +336,9 @@ async function main() {
     "",
   ].join("\n");
 
-  await mkdir("reports", { recursive: true });
+  await mkdir("reports", {
+    recursive: true
+  });
 
   const filename =
     `reports/jira-report-${new Date().toISOString().slice(0, 10)}.md`;
