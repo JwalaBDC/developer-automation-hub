@@ -10,37 +10,83 @@ const root = process.cwd();
 const reportDir = path.join(root, "reports");
 const reportPath = path.join(reportDir, "dependency-audit.md");
 
-function formatSeverity(value = 0) {
-  return Number(value || 0);
-}
-
-function getSeverityCounts(vulnerabilities = {}) {
+function getCounts(vulnerabilities = {}) {
   return {
-    critical: formatSeverity(vulnerabilities.critical),
-    high: formatSeverity(vulnerabilities.high),
-    moderate: formatSeverity(vulnerabilities.moderate),
-    low: formatSeverity(vulnerabilities.low),
-    info: formatSeverity(vulnerabilities.info),
+    critical: Number(vulnerabilities.critical || 0),
+    high: Number(vulnerabilities.high || 0),
+    moderate: Number(vulnerabilities.moderate || 0),
+    low: Number(vulnerabilities.low || 0),
+    info: Number(vulnerabilities.info || 0),
   };
 }
 
-async function runAudit() {
-  let report = [];
-  let auditData = null;
+function getFixDetails(fixAvailable) {
+  if (fixAvailable === true) {
+    return "A fix is available. Run `npm audit fix` after reviewing the proposed changes.";
+  }
 
-  report.push("# Dependency Vulnerability Audit");
-  report.push("");
-  report.push(`- **Project:** ${path.basename(root)}`);
-  report.push(`- **Generated:** ${new Date().toISOString()}`);
-  report.push("- **Tool:** npm audit");
-  report.push("");
+  if (fixAvailable && typeof fixAvailable === "object") {
+    const version = fixAvailable.version
+      ? ` Suggested version: ${fixAvailable.version}.`
+      : "";
+
+    const major = fixAvailable.isSemVerMajor
+      ? " This fix requires a potentially breaking major-version update."
+      : "";
+
+    return `A fix is available.${version}${major}`;
+  }
+
+  return "No automatic fix is currently identified. Review the advisory and update the affected dependency manually.";
+}
+
+function getRemediation(name, item) {
+  const steps = [
+    `Check the installed package: \`npm ls ${name}\`.`,
+    `Find why the package is installed: \`npm explain ${name}\`.`,
+  ];
+
+  if (item.fixAvailable) {
+    steps.push(
+      "Preview available fixes: `npm audit fix --dry-run`.",
+      "Apply compatible fixes: `npm audit fix`."
+    );
+  } else {
+    steps.push(
+      `Review the official advisory and update \`${name}\` to a patched compatible version.`,
+      "If it is a transitive dependency, check whether its parent package needs updating."
+    );
+  }
+
+  steps.push(
+    "Review package.json and package-lock.json changes.",
+    "Run `npm audit` again to verify the vulnerability is resolved.",
+    "Run `npm run build` and your project tests."
+  );
+
+  return steps;
+}
+
+async function saveReport(lines) {
+  await mkdir(reportDir, { recursive: true });
+  await writeFile(reportPath, lines.join("\n"), "utf8");
+  console.log(`Dependency audit report generated: ${reportPath}`);
+}
+
+async function runAudit() {
+  const report = [
+    "# Dependency Vulnerability Audit",
+    "",
+    `- **Project:** ${path.basename(root)}`,
+    `- **Generated:** ${new Date().toISOString()}`,
+    "- **Tool:** npm audit",
+    "",
+  ];
 
   try {
     await readFile(path.join(root, "package.json"), "utf8");
   } catch {
-    report.push("## Result");
-    report.push("");
-    report.push("Skipped: package.json was not found.");
+    report.push("## Result", "", "Skipped: package.json was not found.");
     await saveReport(report);
     return;
   }
@@ -48,13 +94,17 @@ async function runAudit() {
   try {
     await readFile(path.join(root, "package-lock.json"), "utf8");
   } catch {
-    report.push("## Result");
-    report.push("");
-    report.push("Skipped: package-lock.json was not found.");
-    report.push("Run `npm install` and commit the package-lock.json file.");
+    report.push(
+      "## Result",
+      "",
+      "Skipped: package-lock.json was not found.",
+      "Run `npm install` and commit the generated lockfile."
+    );
     await saveReport(report);
     return;
   }
+
+  let auditData;
 
   try {
     const result = await execFileAsync("npm", ["audit", "--json"], {
@@ -64,87 +114,117 @@ async function runAudit() {
 
     auditData = JSON.parse(result.stdout);
   } catch (error) {
-    const output = error.stdout || "";
-
     try {
-      auditData = JSON.parse(output);
+      auditData = JSON.parse(error.stdout || "");
     } catch {
-      report.push("## Result");
-      report.push("");
-      report.push("Dependency audit could not produce valid JSON.");
-      report.push("");
-      report.push(`Details: ${error.message}`);
+      report.push(
+        "## Result",
+        "",
+        "Dependency audit could not produce valid JSON.",
+        "",
+        `Details: ${error.message}`
+      );
       await saveReport(report);
+      process.exitCode = 1;
       return;
     }
   }
 
-  const counts = getSeverityCounts(
-    auditData.metadata?.vulnerabilities
+  const counts = getCounts(auditData.metadata?.vulnerabilities);
+  const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
+
+  report.push(
+    "## Summary",
+    "",
+    `- **Total vulnerabilities:** ${total}`,
+    `- **Critical:** ${counts.critical}`,
+    `- **High:** ${counts.high}`,
+    `- **Moderate:** ${counts.moderate}`,
+    `- **Low:** ${counts.low}`,
+    `- **Info:** ${counts.info}`,
+    ""
   );
 
-  const total = Object.values(counts).reduce(
-    (sum, value) => sum + value,
-    0
-  );
+  const vulnerabilities = Object.entries(auditData.vulnerabilities || {});
 
-  report.push("## Summary");
-  report.push("");
-  report.push(`- **Total vulnerabilities:** ${total}`);
-  report.push(`- **Critical:** ${counts.critical}`);
-  report.push(`- **High:** ${counts.high}`);
-  report.push(`- **Moderate:** ${counts.moderate}`);
-  report.push(`- **Low:** ${counts.low}`);
-  report.push(`- **Info:** ${counts.info}`);
-  report.push("");
+  report.push("## Vulnerability Details", "");
 
-  report.push("## Vulnerability Details");
-  report.push("");
-
-  const vulnerabilities = auditData.vulnerabilities || {};
-  const entries = Object.entries(vulnerabilities);
-
-  if (entries.length === 0) {
+  if (vulnerabilities.length === 0) {
     report.push("No dependency vulnerabilities were reported.");
-  } else {
-    for (const [name, item] of entries) {
-      report.push(`### ${name}`);
-      report.push("");
-      report.push(`- **Severity:** ${item.severity || "Unknown"}`);
-      report.push(`- **Direct dependency:** ${item.isDirect ? "Yes" : "No"}`);
-      report.push(`- **Affected range:** ${item.range || "Not specified"}`);
-
-      if (item.fixAvailable !== undefined) {
-        report.push(
-          `- **Fix available:** ${JSON.stringify(item.fixAvailable)}`
-        );
-      }
-
-      const advisories = (item.via || [])
-        .filter((via) => typeof via === "object")
-        .map((via) => via.title || via.name)
-        .filter(Boolean);
-
-      if (advisories.length) {
-        report.push(`- **Advisories:** ${advisories.join(", ")}`);
-      }
-
-      report.push("");
-    }
   }
 
-  report.push("---");
-  report.push("");
-  report.push("Generated automatically by Developer Automation Hub.");
+  for (const [name, item] of vulnerabilities) {
+    report.push(
+      `### ${name}`,
+      "",
+      `- **Severity:** ${item.severity || "Unknown"}`,
+      `- **Direct dependency:** ${item.isDirect ? "Yes" : "No"}`,
+      `- **Installed version(s):** ${
+        (item.nodes || []).join(", ") || "Not specified"
+      }`,
+      `- **Affected range:** ${item.range || "Not specified"}`,
+      `- **Fix available:** ${item.fixAvailable ? "Yes" : "No"}`,
+      "",
+      "#### Problem",
+      ""
+    );
+
+    const advisories = (item.via || []).filter(
+      (via) => typeof via === "object"
+    );
+
+    if (advisories.length) {
+      for (const advisory of advisories) {
+        report.push(`- **Advisory:** ${advisory.title || advisory.name || name}`);
+
+        if (advisory.range) {
+          report.push(`- **Advisory affected range:** ${advisory.range}`);
+        }
+
+        if (advisory.url) {
+          report.push(`- **Reference:** ${advisory.url}`);
+        }
+
+        if (advisory.url) report.push("");
+      }
+    } else {
+      report.push("See the npm advisory information for this package.", "");
+    }
+
+    report.push(
+      "#### Recommended Fix",
+      "",
+      getFixDetails(item.fixAvailable),
+      "",
+      "#### Step-by-Step Remediation",
+      ""
+    );
+
+    getRemediation(name, item).forEach((step, index) => {
+      report.push(`${index + 1}. ${step}`);
+    });
+
+    report.push(
+      "",
+      "#### Verification",
+      "",
+      "After applying the fix:",
+      "",
+      "```bash",
+      "npm audit",
+      "npm run build",
+      "```",
+      "",
+      "---",
+      ""
+    );
+  }
+
+  report.push(
+    "Generated automatically by Developer Automation Hub."
+  );
 
   await saveReport(report);
-}
-
-async function saveReport(lines) {
-  await mkdir(reportDir, { recursive: true });
-  await writeFile(reportPath, lines.join("\n"), "utf8");
-
-  console.log(`Dependency audit report generated: ${reportPath}`);
 }
 
 runAudit().catch((error) => {
