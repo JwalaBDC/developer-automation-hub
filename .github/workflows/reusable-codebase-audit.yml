@@ -26,11 +26,13 @@ jobs:
     timeout-minutes: 20
 
     steps:
+      # 1. Checkout the project that called this workflow
       - name: Checkout calling project
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
+      # 2. Checkout the central automation hub
       - name: Checkout Developer Automation Hub
         uses: actions/checkout@v4
         with:
@@ -39,16 +41,29 @@ jobs:
           path: .automation-hub
           persist-credentials: false
 
+      # 3. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node_version }}
 
+      # 4. Run central audit script
       - name: Run Codebase Audit
         run: node .automation-hub/scripts/audit/codebase-audit.mjs
 
+      # 5. Upload report even if the audit finds errors
+      - name: Upload Codebase Audit Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codebase-audit-report
+          path: reports/codebase-audit.md
+          if-no-files-found: warn
+          retention-days: 30
+
+      # 6. Optional project validation
       - name: Install project dependencies and validate
-        if: inputs.run_project_checks && hashFiles('package-lock.json') != ''
+        if: success() && inputs.run_project_checks && hashFiles('package-lock.json') != ''
         run: |
           npm ci
           npm run lint --if-present
