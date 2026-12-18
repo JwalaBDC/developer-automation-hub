@@ -3,7 +3,7 @@ name: Jira Reports
 
 on:
   schedule:
-    # Every weekday at 5:30 PM IST
+    # Every weekday at 5:30 PM IST (12:00 PM UTC)
     - cron: "0 12 * * 1-5"
 
   workflow_dispatch:
@@ -18,16 +18,19 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
+      # 2. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
+      # 3. Generate Jira report
       - name: Generate Jira report
         env:
           JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
@@ -37,6 +40,7 @@ jobs:
           JIRA_LOOKBACK_DAYS: "1"
         run: node scripts/reports/jira-report.mjs
 
+      # 4. Upload report as GitHub Actions artifact
       - name: Upload Jira report artifact
         uses: actions/upload-artifact@v4
         with:
@@ -45,6 +49,22 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+      # 5. Prepare report for email attachment
+      - name: Prepare email attachment
+        shell: bash
+        run: |
+          REPORT_FILE=$(find reports -maxdepth 1 -type f -name 'jira-report-*.md' -print -quit)
+
+          if [ -z "$REPORT_FILE" ]; then
+            echo "Jira report file not found!"
+            exit 1
+          fi
+
+          cp "$REPORT_FILE" reports/jira-report.md
+
+          echo "Email attachment prepared: reports/jira-report.md"
+
+      # 6. Email Jira report
       - name: Email Jira report
         uses: dawidd6/action-send-mail@v2
         with:
@@ -75,4 +95,4 @@ jobs:
             GitHub Actions Run:
             ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-          attachments: reports/jira-report-*.md
+          attachments: reports/jira-report.md
